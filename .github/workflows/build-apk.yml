@@ -36,27 +36,7 @@ jobs:
 
 
       - name: Build Release APK
-        run: |
-          set +e
-          flutter build apk --release
-          build_status=$?
-          set -e
-          echo "flutter build exited with status $build_status"
-
-          echo "APK files produced:"
-          find . "$GITHUB_WORKSPACE/.." -type f -name '*.apk' -not -path '*/.git/*' -print 2>/dev/null || true
-
-          apk_path="$(find . "$GITHUB_WORKSPACE/.." -type f -name 'app-release*.apk' -not -path '*/.git/*' 2>/dev/null | head -n 1)"
-          if [ -z "$apk_path" ]; then
-            echo "::error::Gradle did not produce a release APK"
-            exit 1
-          fi
-
-          # Flutter expects the APK in this directory; copy it there if Gradle
-          # placed it somewhere else.
-          mkdir -p build/app/outputs/flutter-apk
-          cp "$apk_path" build/app/outputs/flutter-apk/app-release.apk
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
