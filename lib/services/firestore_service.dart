@@ -233,6 +233,24 @@ class FirestoreService {
         .snapshots();
   }
 
+  /// Posts created by [uid], newest first, for the profile grid.
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchUserPosts(
+    String uid, {
+    int limit = 60,
+  }) {
+    return _db
+        .collection('posts')
+        .where('uid', isEqualTo: uid)
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots();
+  }
+
+  /// Live single post document, used by the post detail screen.
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchPost(String postId) {
+    return _db.collection('posts').doc(postId).snapshots();
+  }
+
   Future<String> uploadPostImage(String uid, File file) async {
     final ref =
         _storage.ref('posts/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');

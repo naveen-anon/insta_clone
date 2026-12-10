@@ -9,7 +9,8 @@
 - **Screens**: Login, Signup, Feed (real-time Firestore stream, real stories
   row, working like/save/comment), Story viewer (full-screen, auto-advancing
   progress bars, tap-to-navigate), Comments (glass bottom sheet), Search
-  (username search), Profile (own + others, Follow/Unfollow, stats),
+  (username search), Profile (own + others, Follow/Unfollow, stats, posts
+  grid, tap a tile for the full post),
   Followers/Following lists, Saved posts, Edit profile (username, bio,
   avatar), Settings (email verification, password reset, logout), Create
   post (image picker + caption)
@@ -86,7 +87,7 @@ flutter pub get
 
 ### 6. Deploy security rules (this is your "backend")
 ```bash
-firebase deploy --only firestore:rules,storage:rules
+firebase deploy --only firestore:rules,firestore:indexes,storage:rules
 ```
 
 ### 7. Run the app
@@ -120,6 +121,7 @@ lib/
     feed_screen.dart                -> real-time feed + real stories row + like/save wiring
     story_viewer_screen.dart        -> full-screen story playback with progress bars
     comments_screen.dart            -> glass bottom sheet, live comment stream
+    post_detail_screen.dart         -> full post view opened from the profile grid
     search_screen.dart              -> username search
     profile_screen.dart / followers_following_screen.dart / edit_profile_screen.dart
     settings_screen.dart            -> email verification, password reset, logout
@@ -128,6 +130,6 @@ lib/
     clay_container.dart / glass_container.dart / post_card.dart
 firestore.rules / storage.rules     -> your access-control backend
 firebase.json                       -> hosting security headers + rules refs
-firestore.indexes.json              -> empty, Firestore will link you to auto-create
-                                       any composite index it actually needs
+firestore.indexes.json              -> composite index for profile posts
+                                       (uid + createdAt); deploy with the rules
 ```
