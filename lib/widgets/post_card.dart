@@ -2,18 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/post.dart';
 import 'clay_container.dart';
+import '../screens/comments_screen.dart';
 
 class PostCard extends StatefulWidget {
   final Post post;
-  const PostCard({super.key, required this.post});
+  final String postId;
+  final bool liked;
+  final bool saved;
+  final VoidCallback onLikeToggle;
+  final VoidCallback onSaveToggle;
+
+  const PostCard({
+    super.key,
+    required this.post,
+    required this.postId,
+    this.liked = false,
+    this.saved = false,
+    required this.onLikeToggle,
+    required this.onSaveToggle,
+  });
 
   @override
   State<PostCard> createState() => _PostCardState();
 }
 
 class _PostCardState extends State<PostCard> {
-  bool liked = false;
-
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
@@ -31,23 +44,34 @@ class _PostCardState extends State<PostCard> {
                   padding: const EdgeInsets.all(2),
                   child: CircleAvatar(
                     radius: 20,
-                    backgroundImage: CachedNetworkImageProvider(post.userAvatarUrl),
+                    backgroundImage: post.userAvatarUrl.isNotEmpty
+                        ? CachedNetworkImageProvider(post.userAvatarUrl)
+                        : null,
+                    child: post.userAvatarUrl.isEmpty
+                        ? const Icon(Icons.person, size: 20)
+                        : null,
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(post.username,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: Text(post.username,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                const Icon(Icons.more_vert),
               ],
             ),
           ),
-          CachedNetworkImage(
-            imageUrl: post.imageUrl,
-            width: double.infinity,
-            height: 320,
-            fit: BoxFit.cover,
-            placeholder: (_, __) => Container(
+          GestureDetector(
+            onDoubleTap: widget.liked ? null : widget.onLikeToggle,
+            child: CachedNetworkImage(
+              imageUrl: post.imageUrl,
+              width: double.infinity,
               height: 320,
-              color: Colors.black12,
+              fit: BoxFit.cover,
+              placeholder: (_, __) => Container(
+                height: 320,
+                color: Colors.black12,
+              ),
             ),
           ),
           Padding(
@@ -58,21 +82,37 @@ class _PostCardState extends State<PostCard> {
                 Row(
                   children: [
                     GestureDetector(
-                      onTap: () => setState(() => liked = !liked),
+                      onTap: widget.onLikeToggle,
                       child: Icon(
-                        liked ? Icons.favorite : Icons.favorite_border,
-                        color: liked ? Colors.redAccent : Colors.black87,
+                        widget.liked ? Icons.favorite : Icons.favorite_border,
+                        color: widget.liked ? Colors.redAccent : Colors.black87,
                         size: 26,
                       ),
                     ),
                     const SizedBox(width: 14),
-                    const Icon(Icons.mode_comment_outlined, size: 24),
+                    GestureDetector(
+                      onTap: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => CommentsScreen(postId: widget.postId),
+                      ),
+                      child: const Icon(Icons.mode_comment_outlined, size: 24),
+                    ),
                     const SizedBox(width: 14),
                     const Icon(Icons.send_outlined, size: 24),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: widget.onSaveToggle,
+                      child: Icon(
+                        widget.saved ? Icons.bookmark : Icons.bookmark_border,
+                        size: 24,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('${post.likes + (liked ? 1 : 0)} likes',
+                Text('${post.likes} likes',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 RichText(
@@ -88,8 +128,16 @@ class _PostCardState extends State<PostCard> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text('View all ${post.comments} comments',
-                    style: const TextStyle(color: Colors.black54)),
+                GestureDetector(
+                  onTap: () => showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => CommentsScreen(postId: widget.postId),
+                  ),
+                  child: Text('View all ${post.comments} comments',
+                      style: const TextStyle(color: Colors.black54)),
+                ),
               ],
             ),
           ),
