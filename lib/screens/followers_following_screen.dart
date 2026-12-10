@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import 'profile_screen.dart';
@@ -66,6 +67,9 @@ class _UserListStream extends StatelessWidget {
     return StreamBuilder<List<String>>(
       stream: stream,
       builder: (context, snap) {
+        if (snap.hasError) {
+          return const Center(child: Text('Could not load this list.'));
+        }
         if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
@@ -75,32 +79,51 @@ class _UserListStream extends StatelessWidget {
         }
         return ListView.builder(
           itemCount: uids.length,
-          itemBuilder: (context, i) {
-            return FutureBuilder<AppUser?>(
-              future: fs.getUser(uids[i]),
-              builder: (context, userSnap) {
-                if (!userSnap.hasData || userSnap.data == null) {
-                  return const SizedBox.shrink();
-                }
-                final user = userSnap.data!;
-                return ListTile(
-                  leading: CircleAvatar(
-                    backgroundImage: user.avatarUrl.isNotEmpty
-                        ? NetworkImage(user.avatarUrl)
-                        : null,
-                    child:
-                        user.avatarUrl.isEmpty ? const Icon(Icons.person) : null,
-                  ),
-                  title: Text(user.username),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ProfileScreen(uid: user.uid),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
+          itemBuilder: (context, i) => _UserTile(uid: uids[i], fs: fs),
+        );
+      },
+    );
+  }
+}
+
+/// Keeps one Future per user instead of refetching on every rebuild.
+class _UserTile extends StatefulWidget {
+  final String uid;
+  final FirestoreService fs;
+  const _UserTile({required this.uid, required this.fs});
+
+  @override
+  State<_UserTile> createState() => _UserTileState();
+}
+
+class _UserTileState extends State<_UserTile> {
+  late final Future<AppUser?> _future = widget.fs.getUser(widget.uid);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppUser?>(
+      future: _future,
+      builder: (context, userSnap) {
+        if (userSnap.hasError) return const SizedBox.shrink();
+        if (!userSnap.hasData) {
+          return const ListTile(
+            leading: CircleAvatar(child: Icon(Icons.person)),
+            title: Text('Loading...'),
+          );
+        }
+        final user = userSnap.data;
+        if (user == null) return const SizedBox.shrink();
+        return ListTile(
+          leading: CircleAvatar(
+            backgroundImage: user.avatarUrl.isNotEmpty
+                ? CachedNetworkImageProvider(user.avatarUrl)
+                : null,
+            child: user.avatarUrl.isEmpty ? const Icon(Icons.person) : null,
+          ),
+          title: Text(user.username),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => ProfileScreen(uid: user.uid)),
+          ),
         );
       },
     );

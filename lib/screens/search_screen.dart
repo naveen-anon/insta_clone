@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../widgets/clay_container.dart';
@@ -87,14 +88,15 @@ class _SearchScreenState extends State<SearchScreen> {
                             child: ListTile(
                               leading: CircleAvatar(
                                 backgroundImage: user.avatarUrl.isNotEmpty
-                                    ? NetworkImage(user.avatarUrl)
+                                    ? CachedNetworkImageProvider(user.avatarUrl)
                                     : null,
                                 child: user.avatarUrl.isEmpty
                                     ? const Icon(Icons.person)
                                     : null,
                               ),
                               title: Text(user.username),
-                              subtitle: Text('${user.followersCount} followers'),
+                              subtitle:
+                                  Text('${user.followersCount} followers'),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => ProfileScreen(uid: user.uid),

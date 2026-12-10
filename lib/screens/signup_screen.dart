@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../models/username_taken_exception.dart';
 import '../services/auth_service.dart';
 import '../widgets/clay_container.dart';
 import 'feed_screen.dart';
@@ -20,10 +21,13 @@ class _SignupScreenState extends State<SignupScreen> {
   String? _error;
 
   Future<void> _signup() async {
-    if (_usernameCtrl.text.trim().isEmpty ||
+    final username = _usernameCtrl.text.trim();
+    final usernameOk = RegExp(r'^[A-Za-z0-9._]{3,30}$').hasMatch(username);
+    if (!usernameOk ||
         _emailCtrl.text.trim().isEmpty ||
         _passCtrl.text.length < 6) {
-      setState(() => _error = 'Fill all fields. Password must be 6+ chars.');
+      setState(() => _error =
+          'Use 3-30 letters/numbers/._ for username and a 6+ char password.');
       return;
     }
     setState(() {
@@ -34,14 +38,18 @@ class _SignupScreenState extends State<SignupScreen> {
       await _auth.signUp(
         email: _emailCtrl.text.trim(),
         password: _passCtrl.text,
-        username: _usernameCtrl.text.trim(),
+        username: username,
       );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const FeedScreen()),
       );
+    } on UsernameTakenException catch (e) {
+      if (mounted) setState(() => _error = e.toString());
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? 'Sign up failed');
+      if (mounted) setState(() => _error = e.message ?? 'Sign up failed');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Sign up failed: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -61,7 +69,8 @@ class _SignupScreenState extends State<SignupScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('Create account',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                    style:
+                        TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 24),
                 TextField(
                   controller: _usernameCtrl,
@@ -83,7 +92,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(_error!, style: const TextStyle(color: Colors.red)),
+                    child: Text(_error!,
+                        style: const TextStyle(color: Colors.red)),
                   ),
                 SizedBox(
                   width: double.infinity,

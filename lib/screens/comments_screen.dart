@@ -65,7 +65,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Comments', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Comments',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               const Divider(),
               Expanded(
                 child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -91,8 +92,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                               children: [
                                 TextSpan(
                                   text: '${data['username'] ?? ''}  ',
-                                  style:
-                                      const TextStyle(fontWeight: FontWeight.w600),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600),
                                 ),
                                 TextSpan(text: data['text'] ?? ''),
                               ],

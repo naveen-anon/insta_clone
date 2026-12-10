@@ -14,20 +14,48 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _auth = AuthService();
   String? _status;
+  bool _emailVerified = false;
 
-  bool get _emailVerified =>
-      FirebaseAuth.instance.currentUser?.emailVerified ?? false;
+  @override
+  void initState() {
+    super.initState();
+    _refreshEmailStatus();
+  }
+
+  Future<void> _refreshEmailStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      await user.reload();
+    } catch (_) {
+      // Offline: fall back to the cached value.
+    }
+    final refreshed = FirebaseAuth.instance.currentUser;
+    if (mounted) {
+      setState(() => _emailVerified = refreshed?.emailVerified ?? false);
+    }
+  }
 
   Future<void> _resendVerification() async {
-    await FirebaseAuth.instance.currentUser?.sendEmailVerification();
-    setState(() => _status = 'Verification email sent.');
+    try {
+      await FirebaseAuth.instance.currentUser?.sendEmailVerification();
+      if (mounted) setState(() => _status = 'Verification email sent.');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Error: $e');
+    }
   }
 
   Future<void> _resetPassword() async {
     final email = FirebaseAuth.instance.currentUser?.email;
     if (email == null) return;
-    await _auth.resetPassword(email);
-    setState(() => _status = 'Password reset email sent to $email');
+    try {
+      await _auth.resetPassword(email);
+      if (mounted) {
+        setState(() => _status = 'Password reset email sent to $email');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Error: $e');
+    }
   }
 
   Future<void> _logout() async {
@@ -93,7 +121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   if (_status != null) ...[
                     const SizedBox(height: 10),
-                    Text(_status!, style: const TextStyle(color: Colors.black87)),
+                    Text(_status!,
+                        style: const TextStyle(color: Colors.black87)),
                   ],
                 ],
               ),

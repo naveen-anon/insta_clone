@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class AppUser {
   final String uid;
   final String username;
@@ -31,10 +33,17 @@ class AppUser {
       followersCount: map['followersCount'] ?? 0,
       followingCount: map['followingCount'] ?? 0,
       postsCount: map['postsCount'] ?? 0,
-      createdAt: map['createdAt'] != null
-          ? DateTime.fromMillisecondsSinceEpoch(map['createdAt'])
-          : DateTime.now(),
+      createdAt: _parseCreatedAt(map['createdAt']),
     );
+  }
+
+  /// Accepts both the int written by this app and a Firestore Timestamp
+  /// (some older/manually created docs use one or the other).
+  static DateTime _parseCreatedAt(dynamic raw) {
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String) return DateTime.tryParse(raw) ?? DateTime.now();
+    return DateTime.now();
   }
 
   Map<String, dynamic> toMap() {

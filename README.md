@@ -9,9 +9,10 @@
 - **Screens**: Login, Signup, Feed (real-time Firestore stream, real stories
   row, working like/save/comment), Story viewer (full-screen, auto-advancing
   progress bars, tap-to-navigate), Comments (glass bottom sheet), Search
-  (username search), Profile (own + others, Follow/Unfollow, stats), 
-  Followers/Following lists, Edit profile, Settings (email verification,
-  password reset, logout), Create post (image picker + caption)
+  (username search), Profile (own + others, Follow/Unfollow, stats),
+  Followers/Following lists, Saved posts, Edit profile (username, bio,
+  avatar), Settings (email verification, password reset, logout), Create
+  post (image picker + caption)
 - **Security rules**: `firestore.rules` + `storage.rules` are the actual
   backend access-control layer — no custom server needed
 - **Hosting headers**: `firebase.json` sets HSTS, CSP, X-Frame-Options, etc.
@@ -37,9 +38,11 @@ on the free Spark plan within its daily quota.
   Functions + FCM, out of scope for a pure-client Spark-plan app
 - No Reels/video — this clone is photo-only
 - Counter fields (followersCount, likesCount, etc.) use client-side
-  `FieldValue.increment` batches — fine for MVP, but not airtight against
-  race conditions at real scale. Cloud Functions triggers would fix that
-  (requires Blaze)
+  `FieldValue.increment` batches. The rules now require unit deltas and a
+  matching follow/like document, which blocks casual tampering, but
+  large-scale race-proofing still belongs in Cloud Functions (requires
+  Blaze). Usernames are unique via the `usernames/{name}` claim docs, and
+  likes are written in a transaction so double-taps cannot double-count.
 - Per-post like/save status is a live Firestore listener per visible post
   card — on the Spark plan's free read quota (50K reads/day) this is fine
   for personal/dev use, but would need restructuring (e.g. denormalizing

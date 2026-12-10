@@ -2,10 +2,13 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../models/user_model.dart';
+import '../models/username_taken_exception.dart';
 
 class FirestoreService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
+  // Lazy getters so widgets/tests can construct the service without a live
+  // Firebase app; the plugins are only touched when a call is made.
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
+  FirebaseStorage get _storage => FirebaseStorage.instance;
 
   // --- Profile ---
   Future<AppUser?> getUser(String uid) async {
@@ -26,16 +29,81 @@ class FirestoreService {
     String? bio,
     String? avatarUrl,
   }) async {
-    final data = <String, dynamic>{};
-    if (username != null) {
-      data['username'] = username;
-      data['usernameLower'] = username.toLowerCase();
+    final userRef = _db.collection('users').doc(uid);
+    final newName = username?.trim();
+
+    // Bio/avatar-only update (Edit profile always passes a username, but keep
+    // this path safe for future callers).
+    if (newName == null || newName.isEmpty) {
+      final data = <String, dynamic>{};
+      if (bio != null) data['bio'] = bio;
+      if (avatarUrl != null) data['avatarUrl'] = avatarUrl;
+      if (data.isNotEmpty) await userRef.update(data);
+      return;
     }
-    if (bio != null) data['bio'] = bio;
-    if (avatarUrl != null) data['avatarUrl'] = avatarUrl;
-    if (data.isNotEmpty) {
-      await _db.collection('users').doc(uid).update(data);
-    }
+
+    final newLower = newName.toLowerCase();
+    await _db.runTransaction((tx) async {
+      final userSnap = await tx.get(userRef);
+      final oldData = userSnap.data() ?? const <String, dynamic>{};
+      final oldLower = (oldData['usernameLower'] as String?) ??
+          (oldData['username'] as String?)?.toLowerCase() ??
+          '';
+
+      if (oldLower != newLower) {
+        final newNameRef = _db.collection('usernames').doc(newLower);
+        final newNameSnap = await tx.get(newNameRef);
+        if (newNameSnap.exists && newNameSnap.data()?['uid'] != uid) {
+          throw UsernameTakenException(newName);
+        }
+
+        DocumentReference<Map<String, dynamic>>? oldNameRef;
+        DocumentSnapshot<Map<String, dynamic>>? oldNameSnap;
+        if (oldLower.isNotEmpty) {
+          oldNameRef = _db.collection('usernames').doc(oldLower);
+          oldNameSnap = await tx.get(oldNameRef);
+        }
+
+        if (!newNameSnap.exists) {
+          tx.set(newNameRef, {'uid': uid});
+        }
+        if (oldNameRef != null &&
+            oldNameSnap != null &&
+            oldNameSnap.exists &&
+            oldNameSnap.data()?['uid'] == uid) {
+          tx.delete(oldNameRef);
+        }
+      }
+
+      tx.update(userRef, {
+        'username': newName,
+        'usernameLower': newLower,
+        if (bio != null) 'bio': bio,
+        if (avatarUrl != null) 'avatarUrl': avatarUrl,
+      });
+    });
+  }
+
+  /// Backfills `usernameLower` + the unique handle doc for accounts created
+  /// before username search/uniqueness existed. Safe to call on every launch.
+  Future<void> ensureUserSearchFields(String uid) async {
+    final userRef = _db.collection('users').doc(uid);
+    final userSnap = await userRef.get();
+    if (!userSnap.exists) return;
+    final data = userSnap.data()!;
+    final username = (data['username'] as String? ?? '').trim();
+    if (username.isEmpty) return;
+    final lower = username.toLowerCase();
+    if (data['usernameLower'] == lower) return;
+
+    await _db.runTransaction((tx) async {
+      final nameRef = _db.collection('usernames').doc(lower);
+      final nameSnap = await tx.get(nameRef);
+      // Leave the handle alone if another account already owns it.
+      if (nameSnap.exists && nameSnap.data()?['uid'] != uid) return;
+      if (!nameSnap.exists) tx.set(nameRef, {'uid': uid});
+      tx.update(userRef, {'usernameLower': lower});
+    });
   }
 
   Future<String> uploadAvatar(String uid, File file) async {
@@ -157,17 +225,17 @@ class FirestoreService {
     return ref.id;
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> watchFeed() {
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchFeed({int limit = 30}) {
     return _db
         .collection('posts')
         .orderBy('createdAt', descending: true)
-        .limit(30)
+        .limit(limit)
         .snapshots();
   }
 
   Future<String> uploadPostImage(String uid, File file) async {
-    final ref = _storage.ref(
-        'posts/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final ref =
+        _storage.ref('posts/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
     await ref.putFile(file);
     return await ref.getDownloadURL();
   }
@@ -274,12 +342,14 @@ class FirestoreService {
     required String username,
     required String avatarUrl,
     required String imageUrl,
+    required String imagePath,
   }) async {
     await _db.collection('stories').add({
       'uid': uid,
       'username': username,
       'avatarUrl': avatarUrl,
       'imageUrl': imageUrl,
+      'imagePath': imagePath,
       'createdAt': FieldValue.serverTimestamp(),
       'expiresAt': Timestamp.fromDate(
         DateTime.now().add(const Duration(hours: 24)),
@@ -287,11 +357,12 @@ class FirestoreService {
     });
   }
 
-  Future<String> uploadStoryImage(String uid, File file) async {
-    final ref = _storage.ref(
-        'stories/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+  Future<({String url, String path})> uploadStoryImage(
+      String uid, File file) async {
+    final path = 'stories/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final ref = _storage.ref(path);
     await ref.putFile(file);
-    return await ref.getDownloadURL();
+    return (url: await ref.getDownloadURL(), path: path);
   }
 
   /// Active (non-expired) stories, newest first. Group by uid client-side
@@ -302,6 +373,38 @@ class FirestoreService {
         .where('expiresAt', isGreaterThan: Timestamp.now())
         .orderBy('expiresAt', descending: true)
         .snapshots();
+  }
+
+  /// Deletes expired story docs (any signed-in user may clean these up via
+  /// the rules TTL check) and removes the Storage file for the current user's
+  /// own stories. Keeps the feed from accumulating dead documents forever.
+  Future<void> cleanupExpiredStories({String? currentUid}) async {
+    final snap = await _db
+        .collection('stories')
+        .where('expiresAt', isLessThanOrEqualTo: Timestamp.now())
+        .limit(100)
+        .get();
+    if (snap.docs.isEmpty) return;
+
+    if (currentUid != null) {
+      for (final doc in snap.docs) {
+        if (doc.data()['uid'] != currentUid) continue;
+        final path = doc.data()['imagePath'];
+        if (path is String && path.isNotEmpty) {
+          try {
+            await _storage.ref(path).delete();
+          } catch (_) {
+            // File may already be gone; deleting the doc is what matters.
+          }
+        }
+      }
+    }
+
+    final batch = _db.batch();
+    for (final doc in snap.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
   }
 
   // --- User search (prefix match on username, Instagram-style search tab) ---

@@ -5,11 +5,13 @@ import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../widgets/clay_container.dart';
 import 'followers_following_screen.dart';
+import 'saved_posts_screen.dart';
 import 'settings_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  final String uid; // uid of profile being viewed (can be own or someone else's)
+  final String
+      uid; // uid of profile being viewed (can be own or someone else's)
   const ProfileScreen({super.key, required this.uid});
 
   @override
@@ -78,22 +80,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
           builder: (_, snap) => Text(snap.data?.username ?? '...'),
         ),
         actions: [
-          if (_isOwnProfile)
+          if (_isOwnProfile) ...[
+            IconButton(
+              icon: const Icon(Icons.bookmark_border),
+              tooltip: 'Saved',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SavedPostsScreen()),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               ),
             ),
+          ],
         ],
       ),
       body: StreamBuilder<AppUser?>(
         stream: _fs.watchUser(widget.uid),
         builder: (context, snap) {
-          if (!snap.hasData) {
+          if (snap.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Could not load this profile.'),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () => setState(() {}),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (snap.connectionState == ConnectionState.waiting &&
+              !snap.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final user = snap.data!;
+          final user = snap.data;
+          if (user == null) {
+            return const Center(child: Text('User not found.'));
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -113,8 +142,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(user.username,
-                    style:
-                        const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold)),
                 if (user.bio.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(user.bio, textAlign: TextAlign.center),
@@ -192,7 +221,8 @@ class _StatColumn extends StatelessWidget {
       child: Column(
         children: [
           Text('$count',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           Text(label, style: const TextStyle(color: Colors.black54)),
         ],
       ),

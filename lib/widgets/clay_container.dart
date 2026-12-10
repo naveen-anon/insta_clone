@@ -20,7 +20,7 @@ class ClayContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final lightShadow = pressed
         ? BoxShadow(
-            color: Colors.white.withOpacity(0.7),
+            color: Colors.white.withValues(alpha: 0.7),
             offset: const Offset(-4, -4),
             blurRadius: 8,
             spreadRadius: -2,
@@ -32,13 +32,13 @@ class ClayContainer extends StatelessWidget {
           );
     final darkShadow = pressed
         ? BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withValues(alpha: 0.15),
             offset: const Offset(4, 4),
             blurRadius: 8,
             spreadRadius: -2,
           )
         : BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withValues(alpha: 0.15),
             offset: const Offset(6, 6),
             blurRadius: 12,
           );

@@ -11,31 +11,81 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // --- usernames/{name}: unique handle registry (name is lowercased) ---
+    match /usernames/{name} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.uid == request.auth.uid;
+      allow update: if false; // handles are immutable; delete + create instead
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // --- users/{uid} ---
     match /users/{uid} {
       allow read: if isSignedIn();
-      // Only the owner can create/update their own profile doc.
-      // Counter fields (followersCount/followingCount/postsCount) are only
-      // ever mutated via FieldValue.increment from followUser/unfollowUser/
-      // createPost in firestore_service.dart — client cannot set arbitrary values.
       allow create: if isOwner(uid);
-      allow update: if isOwner(uid) ||
-        // allow increment-only updates to counters from the follow/post flow
-        (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['followersCount', 'followingCount', 'postsCount']));
+      allow update: if isSignedIn() && (
+        // Owner edits profile fields only (counters handled below).
+        (isOwner(uid) && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['username', 'usernameLower', 'bio', 'avatarUrl'])) ||
+        // Counters may only move by exactly one and never go negative.
+        (request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['followersCount', 'followingCount', 'postsCount']) &&
+          countersUnit() &&
+          request.resource.data.followersCount >= 0 &&
+          request.resource.data.followingCount >= 0 &&
+          request.resource.data.postsCount >= 0 &&
+          (
+            // Owner may bump following/posts for their own actions, but
+            // followersCount is driven by other users' follow docs.
+            (isOwner(uid) &&
+              request.resource.data.followersCount ==
+                resource.data.followersCount) ||
+            (!isOwner(uid) &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['followersCount']) &&
+              followerDeltaMatches(uid))
+          )
+        )
+      );
       allow delete: if isOwner(uid);
+
+      function countersUnit() {
+        return
+          (request.resource.data.followersCount == resource.data.followersCount ||
+            request.resource.data.followersCount == resource.data.followersCount + 1 ||
+            request.resource.data.followersCount == resource.data.followersCount - 1) &&
+          (request.resource.data.followingCount == resource.data.followingCount ||
+            request.resource.data.followingCount == resource.data.followingCount + 1 ||
+            request.resource.data.followingCount == resource.data.followingCount - 1) &&
+          (request.resource.data.postsCount == resource.data.postsCount ||
+            request.resource.data.postsCount == resource.data.postsCount + 1 ||
+            request.resource.data.postsCount == resource.data.postsCount - 1);
+      }
+
+      function followerDeltaMatches(targetUid) {
+        return
+          (request.resource.data.followersCount ==
+              resource.data.followersCount + 1 &&
+            !existsBefore(/databases/$(database)/documents/users/$(targetUid)/followers/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/users/$(targetUid)/followers/$(request.auth.uid))) ||
+          (request.resource.data.followersCount ==
+              resource.data.followersCount - 1 &&
+            existsBefore(/databases/$(database)/documents/users/$(targetUid)/followers/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/users/$(targetUid)/followers/$(request.auth.uid)));
+      }
 
       // --- followers subcollection: who follows this user ---
       match /followers/{followerUid} {
         allow read: if isSignedIn();
-        // Only the follower themself can add/remove their own follow record.
-        allow write: if isOwner(followerUid);
+        // A user manages their own follow record, but cannot follow themself.
+        allow write: if isOwner(followerUid) && followerUid != uid;
       }
 
       // --- following subcollection: who this user follows ---
       match /following/{followingUid} {
         allow read: if isSignedIn();
-        allow write: if isOwner(uid);
+        allow write: if isOwner(uid) && followingUid != uid;
       }
 
       // --- saved posts (bookmarks) — private to the owner ---
@@ -47,22 +97,57 @@ service cloud.firestore {
     // --- stories/{storyId} — 24h ephemeral, like real Instagram ---
     match /stories/{storyId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        request.resource.data.uid == request.auth.uid;
+      // Owner can delete anytime; any signed-in client may remove expired docs.
+      allow delete: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.expiresAt <= request.time
+      );
       allow update: if false; // stories are immutable once posted
     }
 
     // --- posts/{postId} ---
     match /posts/{postId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() &&
-        // owner can edit caption; other signed-in users may only touch the
-        // counters written by toggleLike / addComment (batched increment).
-        (resource.data.uid == request.auth.uid ||
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['likesCount', 'commentsCount']));
+      allow create: if isSignedIn() &&
+        request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && (
+        // Owner may edit only the caption.
+        (resource.data.uid == request.auth.uid &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['caption'])) ||
+        // Likes/comments counters: unit deltas only; like deltas must match
+        // the caller's like doc appearing/disappearing in the same write.
+        (request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['likesCount', 'commentsCount']) &&
+          countersUnit() &&
+          request.resource.data.likesCount >= 0 &&
+          request.resource.data.commentsCount >= 0 &&
+          likeDeltaMatches())
+      );
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+      function countersUnit() {
+        return
+          (request.resource.data.likesCount == resource.data.likesCount ||
+            request.resource.data.likesCount == resource.data.likesCount + 1 ||
+            request.resource.data.likesCount == resource.data.likesCount - 1) &&
+          (request.resource.data.commentsCount == resource.data.commentsCount ||
+            request.resource.data.commentsCount == resource.data.commentsCount + 1 ||
+            request.resource.data.commentsCount == resource.data.commentsCount - 1);
+      }
+
+      function likeDeltaMatches() {
+        return
+          request.resource.data.likesCount == resource.data.likesCount ||
+          (request.resource.data.likesCount == resource.data.likesCount + 1 &&
+            !existsBefore(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid))) ||
+          (request.resource.data.likesCount == resource.data.likesCount - 1 &&
+            existsBefore(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)));
+      }
 
       match /likes/{uid} {
         allow read: if isSignedIn();
@@ -71,7 +156,8 @@ service cloud.firestore {
 
       match /comments/{commentId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+        allow create: if isSignedIn() &&
+          request.resource.data.uid == request.auth.uid;
         allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       }
     }

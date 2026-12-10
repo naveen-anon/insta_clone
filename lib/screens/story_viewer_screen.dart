@@ -5,7 +5,10 @@ class StoryItem {
   final String imageUrl;
   final String username;
   final String avatarUrl;
-  StoryItem({required this.imageUrl, required this.username, required this.avatarUrl});
+  StoryItem(
+      {required this.imageUrl,
+      required this.username,
+      required this.avatarUrl});
 }
 
 /// Full-screen story viewer — tap right/left to advance/go back,

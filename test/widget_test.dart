@@ -1,11 +1,46 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insta_clone/main.dart';
-import 'package:flutter/material.dart';
+import 'package:insta_clone/models/user_model.dart';
 
 void main() {
-  testWidgets('Instagram clone app launches', (WidgetTester tester) async {
-    await tester.pumpWidget(const InstaCloneApp());
+  testWidgets('signed-out users land on the login screen', (tester) async {
+    await tester.pumpWidget(
+      InstaCloneApp(authStateChanges: Stream<User?>.value(null)),
+    );
+    await tester.pumpAndSettle();
 
-    expect(find.byType(MaterialApp), findsOneWidget);
+    expect(find.text('insta_clone'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Sign up'), findsNothing);
+  });
+
+  test('AppUser survives a toMap/fromMap round trip', () {
+    final user = AppUser(
+      uid: 'uid1',
+      username: 'Ada',
+      email: 'ada@example.com',
+      bio: 'hi',
+      createdAt: DateTime.utc(2024, 1, 2),
+    );
+
+    final map = user.toMap();
+    expect(map['usernameLower'], 'ada');
+
+    final parsed = AppUser.fromMap(map, 'uid1');
+    expect(parsed.username, 'Ada');
+    expect(parsed.createdAt.millisecondsSinceEpoch,
+        DateTime.utc(2024, 1, 2).millisecondsSinceEpoch);
+  });
+
+  test('AppUser.fromMap accepts a Firestore Timestamp for createdAt', () {
+    final date = DateTime.utc(2025, 6, 1, 12);
+    final parsed = AppUser.fromMap(
+      {'username': 'bob', 'createdAt': Timestamp.fromDate(date)},
+      'uid2',
+    );
+
+    expect(parsed.createdAt, date);
   });
 }
