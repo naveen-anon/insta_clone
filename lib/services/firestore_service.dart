@@ -425,6 +425,78 @@ class FirestoreService {
     await batch.commit();
   }
 
+  // --- Direct messages (1:1) ---
+
+  /// Deterministic conversation id shared by both participants.
+  String conversationIdFor(String uidA, String uidB) {
+    final ids = [uidA, uidB]..sort();
+    return '${ids[0]}_${ids[1]}';
+  }
+
+  /// Conversations the user takes part in, newest activity first.
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchConversations(String uid) {
+    return _db
+        .collection('conversations')
+        .where('participants', arrayContains: uid)
+        .orderBy('updatedAt', descending: true)
+        .limit(50)
+        .snapshots();
+  }
+
+  /// Messages in [conversationId], newest first. The `participants` filter
+  /// keeps the security-rule check provable for this list query (rules are
+  /// not filters), and each message carries the participants array for it.
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchMessages({
+    required String conversationId,
+    required String uid,
+    int limit = 100,
+  }) {
+    return _db
+        .collection('conversations')
+        .doc(conversationId)
+        .collection('messages')
+        .where('participants', arrayContains: uid)
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots();
+  }
+
+  /// Appends [text] to the 1:1 thread, creating the conversation doc on the
+  /// first message. The batch keeps the inbox preview in sync atomically.
+  Future<void> sendMessage({
+    required String fromUid,
+    required String toUid,
+    required String text,
+  }) async {
+    if (fromUid == toUid) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+
+    final ids = [fromUid, toUid]..sort();
+    final conversationRef =
+        _db.collection('conversations').doc(conversationIdFor(fromUid, toUid));
+    final messageRef = conversationRef.collection('messages').doc();
+
+    final batch = _db.batch();
+    batch.set(messageRef, {
+      'senderId': fromUid,
+      'participants': ids,
+      'text': trimmed,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.set(
+      conversationRef,
+      {
+        'participants': ids,
+        'lastMessage': trimmed,
+        'lastSenderId': fromUid,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
   // --- User search (prefix match on username, Instagram-style search tab) ---
   Future<List<AppUser>> searchUsers(String queryText) async {
     if (queryText.trim().isEmpty) return [];

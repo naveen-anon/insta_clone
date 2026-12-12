@@ -4,13 +4,13 @@
 
 - **Auth**: Email/password signup + login, password reset, email verification
 - **Firestore**: users, posts, followers/following, saved posts, comments,
-  24-hour ephemeral stories
+  24-hour ephemeral stories, 1:1 conversations/messages
 - **Storage**: avatar, post image, and story image uploads
 - **Screens**: Login, Signup, Feed (real-time Firestore stream, real stories
   row, working like/save/comment), Story viewer (full-screen, auto-advancing
   progress bars, tap-to-navigate), Comments (glass bottom sheet), Search
-  (username search), Profile (own + others, Follow/Unfollow, stats, posts
-  grid, tap a tile for the full post),
+  (username search), Profile (own + others, Follow/Unfollow, Message, stats,
+  posts grid, tap a tile for the full post), Messages inbox + 1:1 chat,
   Followers/Following lists, Saved posts, Edit profile (username, bio,
   avatar), Settings (email verification, password reset, logout), Create
   post (image picker + caption)
@@ -33,8 +33,8 @@ on the free Spark plan within its daily quota.
 
 ## What this is still NOT (be clear-eyed)
 
-- No Direct Messages — would need a `conversations`/`messages` collection
-  structure and a dedicated inbox UI, not built yet
+- No group chats or media/voice DMs — 1:1 text messages only. Read receipts
+  and "seen" state are not tracked yet.
 - No notifications (likes/follows/comments push alerts) — would need Cloud
   Functions + FCM, out of scope for a pure-client Spark-plan app
 - No Reels/video — this clone is photo-only
@@ -114,7 +114,7 @@ lib/
   services/
     auth_service.dart               -> signup/login/logout/reset (MFA methods unused on free plan)
     firestore_service.dart          -> profile, follow system, posts, likes, saves,
-                                       comments, stories, user search
+                                       comments, stories, DMs, user search
   screens/
     login_screen.dart / signup_screen.dart
     mfa_verify_screen.dart          -> dormant unless you upgrade to Blaze + re-enable MFA
@@ -122,6 +122,7 @@ lib/
     story_viewer_screen.dart        -> full-screen story playback with progress bars
     comments_screen.dart            -> glass bottom sheet, live comment stream
     post_detail_screen.dart         -> full post view opened from the profile grid
+    inbox_screen.dart / chat_screen.dart -> 1:1 messages list + live chat
     search_screen.dart              -> username search
     profile_screen.dart / followers_following_screen.dart / edit_profile_screen.dart
     settings_screen.dart            -> email verification, password reset, logout
@@ -130,6 +131,6 @@ lib/
     clay_container.dart / glass_container.dart / post_card.dart
 firestore.rules / storage.rules     -> your access-control backend
 firebase.json                       -> hosting security headers + rules refs
-firestore.indexes.json              -> composite index for profile posts
-                                       (uid + createdAt); deploy with the rules
+firestore.indexes.json              -> composite indexes for profile posts,
+                                       inbox and message queries; deploy with rules
 ```

@@ -11,6 +11,7 @@ import '../models/post.dart';
 import '../services/firestore_service.dart';
 import 'profile_screen.dart';
 import 'create_post_screen.dart';
+import 'inbox_screen.dart';
 import 'search_screen.dart';
 import 'story_viewer_screen.dart';
 
@@ -170,7 +171,9 @@ class _FeedScreenState extends State<FeedScreen> {
               ),
               const SizedBox(width: 4),
               IconButton(
-                onPressed: () => _comingSoon('Direct messages'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const InboxScreen()),
+                ),
                 icon: const Icon(Icons.send_outlined),
               ),
               const SizedBox(width: 8),

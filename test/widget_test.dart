@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insta_clone/main.dart';
 import 'package:insta_clone/models/user_model.dart';
+import 'package:insta_clone/services/firestore_service.dart';
 
 void main() {
   testWidgets('signed-out users land on the login screen', (tester) async {
@@ -42,5 +43,11 @@ void main() {
     );
 
     expect(parsed.createdAt, date);
+  });
+
+  test('conversation ids are deterministic and order-independent', () {
+    final fs = FirestoreService();
+    expect(fs.conversationIdFor('bob', 'ada'), 'ada_bob');
+    expect(fs.conversationIdFor('ada', 'bob'), 'ada_bob');
   });
 }

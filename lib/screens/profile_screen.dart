@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../widgets/clay_container.dart';
+import 'chat_screen.dart';
 import 'followers_following_screen.dart';
 import 'post_detail_screen.dart';
 import 'saved_posts_screen.dart';
@@ -191,23 +192,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: _isOwnProfile
-                      ? OutlinedButton(
+                _isOwnProfile
+                    ? SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(
                                 builder: (_) => const EditProfileScreen()),
                           ),
                           child: const Text('Edit profile'),
-                        )
-                      : _checkingFollow
-                          ? const Center(child: CircularProgressIndicator())
-                          : ElevatedButton(
-                              onPressed: _followBusy ? null : _toggleFollow,
-                              child: Text(_isFollowing ? 'Unfollow' : 'Follow'),
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: _checkingFollow
+                                ? const Center(
+                                    child: SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    ),
+                                  )
+                                : ElevatedButton(
+                                    onPressed:
+                                        _followBusy ? null : _toggleFollow,
+                                    child: Text(
+                                        _isFollowing ? 'Unfollow' : 'Follow'),
+                                  ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      ChatScreen(otherUid: widget.uid),
+                                ),
+                              ),
+                              icon: const Icon(Icons.send_outlined, size: 18),
+                              label: const Text('Message'),
                             ),
-                ),
+                          ),
+                        ],
+                      ),
                 const SizedBox(height: 24),
                 _PostsGrid(
                   stream: _postsStream,
