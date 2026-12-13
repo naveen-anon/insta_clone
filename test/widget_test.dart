@@ -50,4 +50,18 @@ void main() {
     expect(fs.conversationIdFor('bob', 'ada'), 'ada_bob');
     expect(fs.conversationIdFor('ada', 'bob'), 'ada_bob');
   });
+
+  test('storage paths are recovered from download URLs', () {
+    expect(
+      FirestoreService.storagePathFromDownloadUrl(
+        'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/'
+        'posts%2Fuid1%2F1700000000000.jpg?alt=media&token=abc',
+      ),
+      'posts/uid1/1700000000000.jpg',
+    );
+    expect(
+      FirestoreService.storagePathFromDownloadUrl('not-a-storage-url'),
+      isNull,
+    );
+  });
 }

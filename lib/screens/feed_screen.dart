@@ -93,6 +93,23 @@ class _FeedScreenState extends State<FeedScreen> {
     });
   }
 
+  Future<void> _deletePost(String postId) async {
+    try {
+      await _fs.deletePost(postId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Post deleted.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete post: $e')),
+        );
+      }
+    }
+  }
+
   void _onNavTap(int index) {
     switch (index) {
       case 1:
@@ -344,6 +361,9 @@ class _FeedScreenState extends State<FeedScreen> {
                                     _fs.toggleLike(postId, _myUid, !liked),
                                 onSaveToggle: () =>
                                     _fs.toggleSave(_myUid, postId, !saved),
+                                onDelete: data['uid'] == _myUid
+                                    ? () => _deletePost(postId)
+                                    : null,
                               );
                             },
                           );

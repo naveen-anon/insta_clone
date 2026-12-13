@@ -206,6 +206,7 @@ class FirestoreService {
     required String username,
     required String avatarUrl,
     required String imageUrl,
+    String imagePath = '',
     required String caption,
   }) async {
     final ref = await _db.collection('posts').add({
@@ -213,6 +214,7 @@ class FirestoreService {
       'username': username,
       'avatarUrl': avatarUrl,
       'imageUrl': imageUrl,
+      if (imagePath.isNotEmpty) 'imagePath': imagePath,
       'caption': caption,
       'likesCount': 0,
       'commentsCount': 0,
@@ -251,11 +253,84 @@ class FirestoreService {
     return _db.collection('posts').doc(postId).snapshots();
   }
 
-  Future<String> uploadPostImage(String uid, File file) async {
-    final ref =
-        _storage.ref('posts/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+  Future<({String url, String path})> uploadPostImage(
+      String uid, File file) async {
+    final path = 'posts/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final ref = _storage.ref(path);
     await ref.putFile(file);
-    return await ref.getDownloadURL();
+    return (url: await ref.getDownloadURL(), path: path);
+  }
+
+  /// Deletes [postId] (owner only) along with its likes, comments, the
+  /// author's saved bookmark, the Storage image and the posts counter.
+  Future<void> deletePost(String postId) async {
+    final postRef = _db.collection('posts').doc(postId);
+    final snap = await postRef.get();
+    if (!snap.exists) return;
+    final data = snap.data()!;
+    final uid = (data['uid'] as String?) ?? '';
+
+    // Subcollections are not cascade-deleted by Firestore, and the rules let
+    // the post owner remove other users' likes/comments while deleting.
+    await _deleteAll(postRef.collection('likes'));
+    await _deleteAll(postRef.collection('comments'));
+    await postRef.delete();
+
+    if (uid.isNotEmpty) {
+      final userRef = _db.collection('users').doc(uid);
+      final userSnap = await userRef.get();
+      final count = (userSnap.data()?['postsCount'] as int?) ?? 0;
+      await userRef.update({'postsCount': count > 0 ? count - 1 : 0});
+      // Drop the author's own bookmark; other users' dangling saved ids are
+      // already hidden by SavedPostsScreen when the post no longer exists.
+      try {
+        await userRef.collection('saved').doc(postId).delete();
+      } catch (_) {
+        // Not bookmarked; nothing to remove.
+      }
+    }
+
+    final imagePath = (data['imagePath'] as String?)?.trim() ?? '';
+    final path = imagePath.isNotEmpty
+        ? imagePath
+        : storagePathFromDownloadUrl((data['imageUrl'] as String?) ?? '');
+    if (path != null && path.isNotEmpty) {
+      try {
+        await _storage.ref(path).delete();
+      } catch (_) {
+        // The file may already be gone; the post doc is what matters.
+      }
+    }
+  }
+
+  Future<void> _deleteAll(
+      CollectionReference<Map<String, dynamic>> collection) async {
+    const pageSize = 400;
+    while (true) {
+      final snap = await collection.limit(pageSize).get();
+      if (snap.docs.isEmpty) return;
+      final batch = _db.batch();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+      if (snap.docs.length < pageSize) return;
+    }
+  }
+
+  /// Recovers the Storage object path from a Firebase Storage download URL,
+  /// for posts created before `imagePath` was stored on the document.
+  static String? storagePathFromDownloadUrl(String url) {
+    const marker = '/o/';
+    final index = url.indexOf(marker);
+    if (index < 0) return null;
+    final encoded = url.substring(index + marker.length).split('?').first;
+    if (encoded.isEmpty) return null;
+    try {
+      return Uri.decodeComponent(encoded);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Atomic like/unlike: checks the like doc and updates the counter in one

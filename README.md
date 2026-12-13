@@ -13,7 +13,8 @@
   posts grid, tap a tile for the full post), Messages inbox + 1:1 chat,
   Followers/Following lists, Saved posts, Edit profile (username, bio,
   avatar), Settings (email verification, password reset, logout), Create
-  post (image picker + caption)
+  post (image picker + caption), delete your own post from the 3-dot menu
+  (removes likes, comments and the Storage image)
 - **Security rules**: `firestore.rules` + `storage.rules` are the actual
   backend access-control layer — no custom server needed
 - **Hosting headers**: `firebase.json` sets HSTS, CSP, X-Frame-Options, etc.

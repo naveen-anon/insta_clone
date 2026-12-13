@@ -31,6 +31,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     setState(() => _postStream = _fs.watchPost(widget.postId));
   }
 
+  Future<void> _deleteAndClose() async {
+    try {
+      await _fs.deletePost(widget.postId);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete post: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -84,6 +97,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               _fs.toggleLike(widget.postId, _myUid, !liked),
                           onSaveToggle: () =>
                               _fs.toggleSave(_myUid, widget.postId, !saved),
+                          onDelete:
+                              data['uid'] == _myUid ? _deleteAndClose : null,
                         );
                       },
                     );

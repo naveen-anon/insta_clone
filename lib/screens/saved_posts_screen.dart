@@ -114,6 +114,22 @@ class _SavedPostCard extends StatelessWidget {
                       saved: saved,
                       onLikeToggle: () => fs.toggleLike(postId, uid, !liked),
                       onSaveToggle: () => fs.toggleSave(uid, postId, !saved),
+                      onDelete: data['uid'] == uid
+                          ? () async {
+                              try {
+                                await fs.deletePost(postId);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content:
+                                          Text('Could not delete post: $e'),
+                                    ),
+                                  );
+                                }
+                              }
+                            }
+                          : null,
                     );
                   },
                 );

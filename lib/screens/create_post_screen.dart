@@ -20,7 +20,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final picked =
+        await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
     if (picked != null) {
       setState(() => _image = File(picked.path));
     }
@@ -32,12 +33,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     try {
       final uid = FirebaseAuth.instance.currentUser!.uid;
       final user = await _fs.getUser(uid);
-      final imageUrl = await _fs.uploadPostImage(uid, _image!);
+      final upload = await _fs.uploadPostImage(uid, _image!);
       await _fs.createPost(
         uid: uid,
         username: user?.username ?? 'unknown',
         avatarUrl: user?.avatarUrl ?? '',
-        imageUrl: imageUrl,
+        imageUrl: upload.url,
+        imagePath: upload.path,
         caption: _captionCtrl.text.trim(),
       );
       if (mounted) Navigator.of(context).pop();
@@ -86,7 +88,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             TextField(
               controller: _captionCtrl,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Write a caption...'),
+              decoration:
+                  const InputDecoration(labelText: 'Write a caption...'),
             ),
             const SizedBox(height: 20),
             SizedBox(

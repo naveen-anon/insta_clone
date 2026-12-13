@@ -12,6 +12,9 @@ class PostCard extends StatefulWidget {
   final VoidCallback onLikeToggle;
   final VoidCallback onSaveToggle;
 
+  /// When set (own posts), the 3-dot menu offers "Delete post".
+  final VoidCallback? onDelete;
+
   const PostCard({
     super.key,
     required this.post,
@@ -20,6 +23,7 @@ class PostCard extends StatefulWidget {
     this.saved = false,
     required this.onLikeToggle,
     required this.onSaveToggle,
+    this.onDelete,
   });
 
   @override
@@ -27,6 +31,58 @@ class PostCard extends StatefulWidget {
 }
 
 class _PostCardState extends State<PostCard> {
+  Future<void> _openPostMenu() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        child: ClayContainer(
+          borderRadius: 24,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading:
+                    const Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: const Text(
+                  'Delete post',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+                onTap: () => Navigator.pop(sheetContext, 'delete'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.close),
+                title: const Text('Cancel'),
+                onTap: () => Navigator.pop(sheetContext),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action != 'delete' || !mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text("This can't be undone."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) widget.onDelete!();
+  }
+
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
@@ -57,7 +113,14 @@ class _PostCardState extends State<PostCard> {
                   child: Text(post.username,
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
-                const Icon(Icons.more_vert),
+                widget.onDelete == null
+                    ? const Icon(Icons.more_vert)
+                    : IconButton(
+                        onPressed: _openPostMenu,
+                        icon: const Icon(Icons.more_vert),
+                        tooltip: 'Post options',
+                        visualDensity: VisualDensity.compact,
+                      ),
               ],
             ),
           ),
